@@ -1,0 +1,19 @@
+[gd_scene format=3 uid="uid://djyywhuwx34kt"]
+
+[ext_resource type="Texture2D" uid="uid://c3t1vapntfxff" path="res://platforms/Grassland_Terrain_ExtraTiles.png" id="1_mi635"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_th8xp"]
+size = Vector2(46, 10)
+
+[node name="platform" type="AnimatableBody2D" unique_id=1672865326]
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1283468317]
+position = Vector2(0, -1)
+texture = ExtResource("1_mi635")
+region_enabled = true
+region_rect = Rect2(32.8836, -0.04287529, 46.228157, 10.40505)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=278911269]
+position = Vector2(0, -1)
+shape = SubResource("RectangleShape2D_th8xp")
+one_way_collision = true
