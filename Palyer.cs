@@ -1,4 +1,3 @@
-
 using Godot;
 using System;
 
@@ -6,19 +5,20 @@ public partial class Palyer : CharacterBody2D
 {
 	public const float WalkSpeed = 100.0f;
 	public const float RunSpeed = 200.0f;
-	public const float AutoRollSpeed = 240.0f;
 	public const float JumpVelocity = -350.0f;
+
+	// Roll settings
+	public const float RollSpeed = 250.0f;
+	private const float RollDuration = 0.4f;
+	private bool _isRolling = false;
+	private float _rollTimer = 0.0f;
+	private float _rollDirection = 1.0f;
 
 	private const double DoubleTapWindow = 0.25;
 	private double _lastTapTime = 0.0;
 	private string _lastTapAction = "";
 
-	private bool _isCharging = false;
-	private float _chargeTime = 0.0f;
 	private bool _isRunning = false;
-	private bool _isSliding = false;
-	private float _slopeCoyoteTimer = 0.0f;
-	private float _autoRollDirection = 0.0f;
 
 	private AnimatedSprite2D _sprite;
 
@@ -46,78 +46,37 @@ public partial class Palyer : CharacterBody2D
 		// 3. Movement input
 		Vector2 direction = Input.GetVector("move_left", "move_right", "move_up", "move_down");
 
-		// 4. Jump charging & release
-		if (Input.IsActionJustPressed("jump") && velocity.Y < 0)
+		// 4. Normal jump (not while rolling)
+		if (Input.IsActionJustPressed("ui_accept") && IsOnFloor() && !_isRolling)
 		{
-velocity.Y * = 0.5f;
-		if (_isCharging)
-		{
-			if (Input.IsActionPressed("ui_accept") && IsOnFloor())
-			{
-				_chargeTime += dt;
-			}
-			else
-			{
-				if (_chargeTime >= 1.5f) velocity.Y = -500.0f;
-				else if (_chargeTime >= 1.0f) velocity.Y = -430.0f;
-				else if (_chargeTime >= 0.5f) velocity.Y = -360.0f;
-				else velocity.Y = JumpVelocity;
-
-				_isCharging = false;
-				_slopeCoyoteTimer = 0.0f;
-			}
+			velocity.Y = JumpVelocity;
 		}
 
-		// 5. Slope detection: ONLY start sliding when actively walking down the slope
-		if (IsOnFloor() && GetFloorAngle() > 0.15f)
+		// Optional: release the button while rising to shorten the jump
+		if (Input.IsActionJustReleased("ui_accept") && velocity.Y < 0)
 		{
-			Vector2 normal = GetFloorNormal();
-			if (Mathf.Abs(normal.X) > 0.05f)
-			{
-				float downhillDir = Mathf.Sign(normal.X);
-				bool pressingDownhill = direction.X != 0 && Mathf.Sign(direction.X) == downhillDir;
-				bool pressingUphill = direction.X != 0 && Mathf.Sign(direction.X) != downhillDir;
-
-				if (pressingUphill)
-				{
-					// Walking up: never slide, cancel any active slide
-					_isSliding = false;
-					_slopeCoyoteTimer = 0.0f;
-				}
-				else if (pressingDownhill)
-				{
-					// Walking down: start sliding!
-					_isSliding = true;
-					_autoRollDirection = downhillDir;
-					_slopeCoyoteTimer = 0.12f;
-				}
-				else if (_isSliding)
-				{
-					// Already sliding down and let go of keys: keep sliding to the bottom
-					_slopeCoyoteTimer = 0.12f;
-				}
-			}
-		}
-		else if (IsOnFloor())
-		{
-			// Reached flat ground: stop sliding
-			_isSliding = false;
-			_slopeCoyoteTimer = 0.0f;
+			velocity.Y *= 0.5f;
 		}
 
-		if (_slopeCoyoteTimer > 0.0f)
+		// 5. Start a roll with Ctrl (the "roll" action in the Input Map)
+		if (Input.IsActionJustPressed("roll") && IsOnFloor() && !_isRolling)
 		{
-			_slopeCoyoteTimer -= dt;
+			_isRolling = true;
+			_rollTimer = RollDuration;
+			_rollDirection = _sprite.FlipH ? -1.0f : 1.0f;
 		}
-
-		bool isRolling = _isSliding && _slopeCoyoteTimer > 0.0f && !_isCharging && velocity.Y >= -10.0f;
 
 		// 6. Horizontal movement
-		if (isRolling)
+		if (_isRolling)
 		{
-			velocity.X = _autoRollDirection * AutoRollSpeed;
+			velocity.X = _rollDirection * RollSpeed;
+			_rollTimer -= dt;
+			if (_rollTimer <= 0.0f)
+			{
+				_isRolling = false;
+			}
 		}
-		else if (direction.X != 0 && !_isCharging)
+		else if (direction.X != 0)
 		{
 			float speed = _isRunning ? RunSpeed : WalkSpeed;
 			velocity.X = direction.X * speed;
@@ -132,33 +91,26 @@ velocity.Y * = 0.5f;
 		MoveAndSlide();
 
 		// 7. Play the exact right animation
-		PlayStateAnimation(direction, velocity, isRolling);
+		PlayStateAnimation(direction, velocity);
 	}
 
-	private void PlayStateAnimation(Vector2 direction, Vector2 velocity, bool isRolling)
+	private void PlayStateAnimation(Vector2 direction, Vector2 velocity)
 	{
-		if (isRolling && _autoRollDirection != 0)
-		{
-			_sprite.FlipH = _autoRollDirection < 0;
-		}
-		else if (direction.X != 0)
+		// Don't turn around in the middle of a roll
+		if (!_isRolling && direction.X != 0)
 		{
 			_sprite.FlipH = direction.X < 0;
 		}
 
 		string targetAnim;
 
-		if (isRolling)
+		if (_isRolling)
 		{
 			targetAnim = "roll";
 		}
 		else if (!IsOnFloor())
 		{
 			targetAnim = velocity.Y < 0 ? "jump_air_loop" : "fall";
-		}
-		else if (_isCharging)
-		{
-			targetAnim = "jump_start";
 		}
 		else if (direction.X != 0)
 		{
